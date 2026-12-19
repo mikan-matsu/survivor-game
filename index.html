@@ -122,7 +122,7 @@
   'use strict';
 
   const TAU = Math.PI * 2;
-  const BUILD = '49-title';
+  const BUILD = '51-ramp';
   const FONT = "system-ui, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif";
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -2121,7 +2121,7 @@
   let bossCount = 0, bannerT = 0, auraTimer = 0, volley = 0;
   let wave = 1, wavePhase = 'spawn', waveTotal = 0, waveSpawned = 0, interTimer = 0;
   let waveBannerT = 0, waveBannerText = '', waveBannerSub = '';
-  let spawnTimer = 0;
+  let spawnTimer = 0, waveAge = 0;
   let kills = 0;
 
   // ---- progression ----
@@ -2269,7 +2269,7 @@
     if (enemies.length >= MAX_ENEMIES) return false;
     const ang = Math.random() * TAU;
     const dist = near ? 110 + Math.random() * 120 : Math.hypot(W, H) / 2 + 70;
-    const t = pickType();
+    const t = !near && wantShooter() ? shooterType() : pickType();
     const hp = Math.round(t.hp * hpScale());
     enemies.push({
       t, x: player.x + Math.cos(ang) * dist, y: player.y + Math.sin(ang) * dist,
@@ -2282,12 +2282,12 @@
     wave = n; wavePhase = 'spawn';
     const boss = n % 5 === 0;
     waveTotal = Math.min(120, boss ? 8 + n * 3 : 12 + n * 5);
-    waveSpawned = 0; spawnTimer = 0.1;
+    waveSpawned = 0; spawnTimer = 0.6; evTimer = 6 + Math.random() * 2; waveAge = 0;
     waveBannerT = 1.2; waveBannerText = 'WAVE ' + n;
     sfx(boss ? 'boss' : 'wave');
     AUD.tempo(boss ? 150 : 132);
     waveBannerSub = (n === 1 ? `STAGE ${curStage + 1}　${ST.name}　` : '') + (boss ? 'ボスウェーブ' : `敵 ${waveTotal}体`);
-    for (let i = 0, k = Math.min(6, Math.floor(waveTotal / 3)); i < k; i++) { if (spawnEnemy(false)) waveSpawned++; }
+    for (let i = 0, k = wave >= 4 ? 3 : 2; i < k; i++) { if (spawnEnemy(false)) waveSpawned++; } // a gentle start; the flow builds up over the first seconds
     if (boss) spawnBoss();
   }
   function endWave() { // no clear screen: heal a little, sweep up the gems, and go straight on
@@ -2297,9 +2297,10 @@
   }
   function updateWave(dt) {
     if (wavePhase === 'spawn') {
-      spawnTimer -= dt;
-      const interval = Math.max(0.2, 0.75 - wave * 0.04);
-      const batch = 1 + (wave >= 4 ? 1 : 0) + (wave >= 8 ? 1 : 0);
+      spawnTimer -= dt; waveAge += dt;
+      const ramp = Math.max(0, 1 - waveAge / 4);           // 1 at the wave start -> 0 after 4 s
+      const interval = Math.max(0.2, 0.75 - wave * 0.04) * (1 + 1.5 * ramp);
+      const batch = waveAge < 3 ? 1 : 1 + (wave >= 4 ? 1 : 0) + (wave >= 8 ? 1 : 0);
       while (spawnTimer <= 0 && waveSpawned < waveTotal) {
         let n = 0;
         for (let b = 0; b < batch && waveSpawned < waveTotal; b++) { if (spawnEnemy(false)) { waveSpawned++; n++; } else break; }
@@ -2307,7 +2308,8 @@
         if (!n) break;
       }
       if (spawnTimer < 0) spawnTimer = 0;
-      if (waveSpawned >= waveTotal && enemies.length === 0) endWave();
+      updatePatterns(dt);
+      if (waveSpawned >= waveTotal && enemies.length === 0 && !evPending.length) endWave();
     }
   }
   function spawnBoss() {
@@ -2331,6 +2333,194 @@
       burst(e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 50 - 14, '#c050ff', 4);
     }
   }
+  // =====================================================================
+  // Spawn patterns, shooters, boss attacks, enemy bullets and blasts
+  // =====================================================================
+  const hazards = [];            // {k:'shot'|'mark'|'shock', ...}
+  const evPending = [];          // patterns waiting out their warning
+  let evTimer = 4, evLast = '', evLabel = '', evLabelT = 0;
+  const evWarn = [];             // edge arrows: {a, t}
+  const PATTERN_NAMES = { ring: '包囲！', stampede: '大行進！', pincer: '挟み撃ち！', swarm: '群れが来る！', elite: '強敵出現！' };
+  const effW = () => wave + curStage * 2;   // later stages unlock the patterns sooner
+  function variant(t, kind) {
+    const key = '_' + kind;
+    if (t[key] && t[key].spr === t.spr) return t[key];
+    let v;
+    if (kind === 'elite') {
+      const k = 1.6;
+      v = Object.assign({}, t, { elite: true, r: t.r * k, hitR: t.hitR * k, w: t.w * k, h: t.h * k, ax: t.ax * k, ay: t.ay * k, cy: t.cy * k, sh: t.sh * k, dmg: Math.round((t.dmg || 8) * 1.4), speed: t.speed * 0.85, xp: t.xp * 8 + 4, burst: false, blink: false });
+    } else {
+      v = Object.assign({}, t, { shooter: true, speed: t.speed * 0.6, hp: Math.round(t.hp * 1.4), xp: t.xp * 2 + 1, burst: false, blink: false, weave: 0 });
+    }
+    t[key] = v; return v;
+  }
+  const SHOOTER_BASE = ['ooze', 'cactus', 'snowman', 'lavaslime', 'voideye'];
+  function shooterType() {
+    const base = roster.find(t => t.name === SHOOTER_BASE[curStage]) || roster[0];
+    return variant(base, 'shooter');
+  }
+  function wantShooter() {
+    if (wave < (curStage === 0 ? 3 : 2)) return false;
+    let n = 0; for (const e of enemies) if (e.t.shooter) n++;
+    return n < Math.min(7, 2 + Math.floor(effW() / 3)) && Math.random() < 0.07 + Math.min(0.06, wave * 0.004);
+  }
+  function addEnemy(t, x, y, extra) {
+    if (enemies.length >= MAX_ENEMIES) return false;
+    enemies.push(Object.assign({ t, x, y, phase: Math.random() * TAU, face: 1, hp: Math.round(t.hp * hpScale()), flash: 0 }, extra || {}));
+    return true;
+  }
+  function allowedTypes() { const ew = wave + ST.wOff; return roster.filter(t => ew >= t.minW); }
+  function updatePatterns(dt) {
+    evLabelT = Math.max(0, evLabelT - dt);
+    for (let i = evWarn.length - 1; i >= 0; i--) { evWarn[i].t -= dt; if (evWarn[i].t <= 0) evWarn.splice(i, 1); }
+    for (let i = evPending.length - 1; i >= 0; i--) {
+      const ev = evPending[i]; ev.t -= dt;
+      if (ev.t <= 0) { evPending.splice(i, 1); runPattern(ev); }
+    }
+    const left = waveTotal - waveSpawned;
+    if (wave < 2 || evPending.length || left < 6) return;
+    evTimer -= dt;
+    if (evTimer > 0) return;
+    const w = effW(), boss = wave % 5 === 0;
+    const pool = ['swarm', 'ring'];
+    if (w >= 3) pool.push('stampede');
+    if (w >= 4) pool.push('pincer');
+    if (w >= 4 && !boss) pool.push('elite');
+    const opts = pool.filter(k => k !== evLast);
+    const kind = opts[Math.floor(Math.random() * opts.length)];
+    evLast = kind; evTimer = 7 + Math.random() * 3;
+    startPattern(kind, left);
+  }
+  function startPattern(kind, left) {
+    const a = Math.random() * TAU;
+    const size = { ring: Math.min(22, 10 + wave), stampede: Math.min(14, 8 + (wave >> 1)), pincer: Math.min(14, 8 + (wave >> 1)), swarm: Math.min(14, 8 + (wave >> 1)), elite: 5 }[kind];
+    const n = Math.min(left, size);
+    waveSpawned += n; // patterns take their enemies out of the wave's total, so the wave is no longer than before
+    evPending.push({ kind, a, n, t: 1.3 });
+    evLabel = PATTERN_NAMES[kind]; evLabelT = 1.8;
+    if (kind === 'ring') evWarn.push({ ring: true, t: 1.3 });
+    else { evWarn.push({ a, t: 1.3 }); if (kind === 'pincer') evWarn.push({ a: a + Math.PI, t: 1.3 }); }
+    sfx('wave');
+  }
+  function runPattern(ev) {
+    const types = allowedTypes(), R = Math.hypot(W, H) / 2 + 60;
+    const pick = () => types[Math.floor(Math.random() * types.length)] || roster[0];
+    if (ev.kind === 'ring') {
+      const t = pick();
+      for (let i = 0; i < ev.n; i++) { const a = i / ev.n * TAU; addEnemy(t, player.x + Math.cos(a) * R, player.y + Math.sin(a) * R); }
+    } else if (ev.kind === 'stampede') { // a wall that marches straight across the screen and does not turn
+      const t = pick(), dx = -Math.cos(ev.a), dy = -Math.sin(ev.a), px = -dy, py = dx;
+      const per = Math.ceil(ev.n / 2), gap = Math.max(40, t.r * 3.2);
+      for (let i = 0; i < ev.n; i++) { // two tight ranks, side by side, aimed through the hero's spot
+        const col = i % per, row = (i / per) | 0, o = (col - (per - 1) / 2) * gap, back = row * gap * 0.9 + (row ? gap * 0.45 : 0);
+        addEnemy(t, player.x - dx * (R + back) + px * (o + (row ? gap / 2 : 0)), player.y - dy * (R + back) + py * (o + (row ? gap / 2 : 0)), { dir: [dx, dy], run: -back });
+      }
+    } else if (ev.kind === 'pincer') {
+      const t = pick();
+      for (let i = 0; i < ev.n; i++) { const a = ev.a + (i % 2 ? Math.PI : 0), j = (Math.random() - 0.5) * 0.5; addEnemy(t, player.x + Math.cos(a + j) * R, player.y + Math.sin(a + j) * R); }
+    } else if (ev.kind === 'swarm') {
+      const fast = types.filter(t => t.speed >= 95); const t = fast.length ? fast[Math.floor(Math.random() * fast.length)] : pick();
+      for (let i = 0; i < ev.n; i++) { const r = Math.random() * 60, b = Math.random() * TAU; addEnemy(t, player.x + Math.cos(ev.a) * R + Math.cos(b) * r, player.y + Math.sin(ev.a) * R + Math.sin(b) * r); }
+    } else if (ev.kind === 'elite') {
+      const base = types.reduce((m, t) => (t.hp > m.hp && t.w <= 64 ? t : m), types[0] || roster[0]);
+      const t = variant(base, 'elite');
+      addEnemy(t, player.x + Math.cos(ev.a) * R, player.y + Math.sin(ev.a) * R, { hp: Math.round(base.hp * hpScale() * 7) });
+    }
+  }
+  // ---- hazards: enemy bullets, delayed blasts, shock rings ----
+  const hzScale = () => (1 + (wave - 1) * 0.12) * (1 + 0.15 * curStage);
+  function fireShot(x, y, ang, speed, dmg) {
+    if (hazards.length > 90) return;
+    hazards.push({ k: 'shot', x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, r: 7, life: 6, dmg });
+  }
+  const hzHits = { shot: 0, mark: 0, shock: 0, touch: 0 };
+  function hurtAt(dmgBase, fx, fy, kind) {
+    if (invuln > 0 || state !== 'playing') return;
+    hzHits[kind || 'shot']++;
+    const dmg = Math.max(1, Math.round(dmgBase * hzScale()));
+    hp -= dmg; sfx('hurt'); buzz(Math.min(160, 90 + dmg * 3));
+    invuln = 0.7; shake = 9; hitFlash = 0.35;
+    const dx = player.x - fx, dy = player.y - fy, d = Math.hypot(dx, dy) || 1;
+    player.x += dx / d * 14; player.y += dy / d * 14;
+    popups.push({ x: player.x, y: player.y - 62, text: '-' + dmg, life: 0.7, color: '#ff6a8a' });
+    burst(player.x, player.y - 30, '#ff4f7a', 12);
+    if (hp <= 0) {
+      if (aw.vit && !revived) { revived = true; hp = S.maxHp; invuln = 2.5; shockwave(); }
+      else { hp = 0; gameOver(); }
+    }
+  }
+  function updateHazards(dt) {
+    for (let i = hazards.length - 1; i >= 0; i--) {
+      const h = hazards[i];
+      if (h.k === 'shot') {
+        h.x += h.vx * dt; h.y += h.vy * dt; h.life -= dt;
+        const dx = player.x - h.x, dy = player.y - 18 - h.y;
+        if (dx * dx + dy * dy < (h.r + 9) ** 2) { hurtAt(h.dmg, h.x, h.y); burst(h.x, h.y, '#ff8ad0', 8); hazards.splice(i, 1); continue; }
+        if (h.life <= 0 || Math.abs(dx) > 1200 || Math.abs(dy) > 1200) hazards.splice(i, 1);
+      } else if (h.k === 'mark') {
+        h.t += dt;
+        if (h.t >= h.delay) {
+          blasts.push({ x: h.x, y: h.y, t: 0, r: h.r + 10 });
+          burst(h.x, h.y - 6, '#ffb347', 14); shake = Math.max(shake, 5); sfx('boom');
+          const dx = player.x - h.x, dy = player.y - h.y;
+          if (dx * dx + dy * dy < (h.r + 8) ** 2) hurtAt(h.dmg, h.x, h.y, 'mark');
+          hazards.splice(i, 1);
+        }
+      } else if (h.k === 'volley') {
+        h.t += dt;
+        if (h.t >= h.delay) {
+          hazards.splice(i, 1);
+          if (enemies.includes(h.e)) { const n = 16; for (let j = 0; j < n; j++) fireShot(h.e.x, h.e.y - h.e.t.cy * 0.6, (j + h.off) / n * TAU, 130 + curStage * 6, 12); sfx('missile'); }
+        }
+      } else if (h.k === 'shock') {
+        h.t += dt;
+        if (h.t < h.delay) continue;
+        h.R += h.speed * dt;
+        const d = Math.hypot(player.x - h.x, player.y - h.y);
+        if (!h.hit && Math.abs(d - h.R) < h.wid / 2 + 8) { h.hit = true; hurtAt(h.dmg, h.x, h.y, 'shock'); }
+        if (h.R > h.maxR) hazards.splice(i, 1);
+      }
+    }
+  }
+  function updateShooter(e, t, d, mx, my, dt) { // keeps its distance, stops, glows, then fires a slow orb
+    e.cd = (e.cd === undefined ? 1.2 + Math.random() * 1.5 : e.cd) - dt;
+    if (e.charge > 0) {
+      e.charge -= dt;
+      if (e.charge <= 0) {
+        const a = Math.atan2(player.y - 18 - (e.y - t.cy), player.x - e.x);
+        const spd = 120 + Math.min(60, wave * 4) + curStage * 8, dmg = (t.dmg || 8) * 0.8;
+        const spread = effW() >= 7;
+        fireShot(e.x, e.y - t.cy, a, spd, dmg);
+        if (spread) { fireShot(e.x, e.y - t.cy, a - 0.24, spd, dmg); fireShot(e.x, e.y - t.cy, a + 0.24, spd, dmg); }
+        e.cd = Math.max(1.8, 3 - wave * 0.06);
+      }
+      return 0;
+    }
+    if (e.cd <= 0 && d < 430) { e.charge = 0.6; return 0; }
+    if (waveSpawned >= waveTotal) return 1; // end of the wave: come and finish it, so nobody has to chase them
+    if (d < 140) return -0.35;          // step back a little
+    if (d < 210) return 0.15;           // hold the range
+    return 1;
+  }
+  const BOSS_PLANS = [['dash'], ['dash', 'bombs'], ['dash', 'ring'], ['dash', 'chain', 'shock'], ['dash', 'bombs', 'ring', 'chain', 'shock']];
+  function bossCast(e, atk) {
+    const ex = e.x, ey = e.y;
+    if (atk === 'bombs') { // red circles around (and on) the hero, then they blow up
+      const n = 4 + Math.min(3, curStage);
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * TAU, r = i === 0 ? 0 : 70 + Math.random() * 170;
+        hazards.push({ k: 'mark', x: player.x + Math.cos(a) * r, y: player.y + Math.sin(a) * r, r: 58, t: 0, delay: 1.15 + i * 0.08, dmg: 16 });
+      }
+    } else if (atk === 'ring') { // two rings of orbs, the second one offset
+      hazards.push({ k: 'volley', e, off: 0, t: 0, delay: 0.35 }, { k: 'volley', e, off: 0.5, t: 0, delay: 0.8 });
+    } else if (atk === 'chain') { // a line of blasts that walks toward the hero
+      const a = Math.atan2(player.y - ey, player.x - ex);
+      for (let i = 0; i < 8; i++) hazards.push({ k: 'mark', x: ex + Math.cos(a) * (70 + i * 62), y: ey + Math.sin(a) * (70 + i * 62), r: 46, t: 0, delay: 0.8 + i * 0.11, dmg: 15 });
+    } else if (atk === 'shock') { // stomp: a ring rolls out; outrun it or slip through before it reaches you
+      hazards.push({ k: 'shock', x: ex, y: ey, R: 30, maxR: 340, speed: 300, wid: 26, t: 0, delay: 0.9, dmg: 15, hit: false });
+    }
+  }
+
   function updateEnemies(dt) {
     updateWave(dt);
 
@@ -2343,7 +2533,17 @@
       if (!e.boss && d > 260) spd *= 1 + Math.min(1.5, (d - 260) / 260); // far-off enemies hurry in, so there is little dead time between waves
       if (e.boss) {
         e.pt += dt;
-        if (e.ph === 'walk' && e.pt > 4.5) { e.ph = 'tele'; e.pt = 0; bossSummon(e); }
+        const plan = BOSS_PLANS[curStage] || BOSS_PLANS[0];
+        if (e.ph === 'walk' && e.pt > (plan.length > 1 ? 3.6 : 4.5)) {
+          e.ai = (e.ai || 0) + 1;
+          const atk = plan[e.ai % plan.length];
+          e.pt = 0;
+          if (atk === 'dash') { e.ph = 'tele'; bossSummon(e); }
+          else { e.ph = 'cast'; e.atk = atk; bossCast(e, atk); }
+        } else if (e.ph === 'cast') {
+          spd = e.atk === 'chain' || e.atk === 'shock' ? 0 : spd * 0.4;
+          if (e.pt > 1.1) { e.ph = 'walk'; e.pt = 0; }
+        }
         else if (e.ph === 'tele') {
           spd = 0;
           e.dx = mx; e.dy = my;
@@ -2352,6 +2552,12 @@
           mx = e.dx; my = e.dy; spd = 250;
           if (e.pt > 0.9) { e.ph = 'walk'; e.pt = 0; }
         }
+      } else if (e.dir) { // stampede: straight across, no homing; gone once well past the hero
+        mx = e.dir[0]; my = e.dir[1]; spd = Math.max(110, t.speed * 1.5);
+        e.run += spd * dt;
+        if (e.run > Math.hypot(W, H) + 300) { e.hp = -1; e.gone = true; }
+      } else if (t.shooter) {
+        spd *= updateShooter(e, t, d, mx, my, dt);
       } else if (t.weave) { // flyers wobble sideways
         const w = Math.sin(time * 3 + e.phase) * t.weave * dt / t.speed;
         mx += -my * w * 4; my += mx * w * 4;
@@ -2369,7 +2575,8 @@
       }
       e.x += mx * spd * dt;
       e.y += my * spd * dt;
-      if (Math.abs(dx) > 2 && !(e.boss && e.ph === 'dash')) e.face = dx > 0 ? 1 : -1;
+      if (e.dir) e.face = e.dir[0] > 0 ? 1 : -1;
+      else if (Math.abs(dx) > 2 && !(e.boss && e.ph === 'dash')) e.face = dx > 0 ? 1 : -1;
     }
     // soft separation so enemies do not stack into one blob
     for (let i = 0; i < enemies.length; i++) {
@@ -2706,6 +2913,7 @@
   function reap() {
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i];
+      if (e.gone) { enemies.splice(i, 1); continue; }
       if (e.hp <= 0) {
         kills++;
         sfx(e.boss ? 'boom' : 'kill');
@@ -2721,6 +2929,7 @@
           if (wave >= clearWave()) winPending = true;
         } else {
           gems.push({ x: e.x, y: e.y - 2, v: e.t.xp, ph: Math.random() * TAU, s: 0, mag: false });
+          if (e.t.elite) { hearts.push({ x: e.x + 20, y: e.y, ph: 0 }); burst(e.x, e.y - e.t.cy, '#ffd24a', 30); }
           if (Math.random() < 0.03) hearts.push({ x: e.x, y: e.y - 2, ph: Math.random() * TAU });
           if (Math.random() < 0.012) magnets.push({ x: e.x, y: e.y - 2, ph: Math.random() * TAU });
         }
@@ -2823,6 +3032,7 @@
     } catch (e) { /* storage unavailable */ }
   }
   function hurt(e, dx, dy) {
+    hzHits.touch++;
     const dmg = Math.max(1, Math.round(e.t.dmg * (1 + (wave - 1) * 0.12) * (1 + 0.15 * curStage)));
     hp -= dmg; sfx('hurt');
     buzz(e.boss ? 200 : Math.min(160, 90 + dmg * 3));
@@ -2880,7 +3090,8 @@
     time = Number(params.get('t')) || 0;
     player.x = 0; player.y = 0; player.face = 1; player.walk = 0; player.moving = false;
     cam.x = 0; cam.y = 0;
-    for (const a of [enemies, bolts, gems, particles, popups, rings, blasts, chests, missiles, lasers, bombs, hearts, magnets]) a.length = 0;
+    for (const a of [enemies, bolts, gems, particles, popups, rings, blasts, chests, missiles, lasers, bombs, hearts, magnets, hazards, evPending, evWarn]) a.length = 0;
+    evLabelT = 0; evLast = '';
     wt.mis = wt.las = wt.bmb = 0; weapon.timer = 0;
     bossCount = 0; bannerT = 0; auraTimer = 0; volley = 0; spawnTimer = 0; kills = 0; waveBannerT = 0;
     level = 1; xp = 0; pending = 0; pendingAwaken = 0;
@@ -2916,6 +3127,7 @@
     cam.x = player.x;
     cam.y = player.y;
     updateEnemies(dt);
+    updateHazards(dt);
     updateWeapon(dt);
     updateSkills(dt);
     reap();
@@ -3108,6 +3320,15 @@
       ctx.fillRect(sx - 100, sy - t.cy - 100, 200, 200);
       ctx.restore();
     }
+    if (t.shooter || t.elite) { // a coloured ring on the ground so these stand out from the crowd
+      const col = t.elite ? '255,200,60' : '255,90,200';
+      ctx.strokeStyle = `rgba(${col},${0.55 + 0.3 * Math.sin(clock * 5 + e.phase)})`; ctx.lineWidth = t.elite ? 3.5 : 2.5;
+      ctx.beginPath(); ctx.ellipse(sx, e.y - camT + 2, t.sh * 1.25, t.sh * 0.5, 0, 0, TAU); ctx.stroke();
+    }
+    if (t.shooter && e.charge > 0) { // charging orb above the head
+      const k = 1 - e.charge / 0.6;
+      ctx.drawImage(shotSpr, sx - 7 - 9 * k, sy - t.cy * 2 - 6 - 9 * k, 14 + 18 * k, 14 + 18 * k);
+    }
     const right = e.face > 0;
     const x0 = sx - (right ? t.ax : t.w - t.ax), y0 = sy - t.ay;
     ctx.drawImage((right ? t.spr : t.sprF)[f], x0, y0, t.w, t.h);
@@ -3161,7 +3382,64 @@
     ctx.restore();
   }
 
+  const shotSpr = mk(28, 28, g => {
+    const gr = g.createRadialGradient(14, 14, 0, 14, 14, 14);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,120,210,1)'); gr.addColorStop(0.7, 'rgba(230,40,150,0.55)'); gr.addColorStop(1, 'rgba(230,40,150,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 28, 28);
+  });
+  function drawHazards() {
+    for (const h of hazards) {
+      const sx = h.x - camL, sy = h.y - camT;
+      if (h.k === 'mark') {
+        const k = Math.min(1, h.t / h.delay), blink = 0.5 + 0.5 * Math.sin(clock * (10 + 20 * k));
+        ctx.fillStyle = `rgba(255,50,60,${0.10 + 0.12 * blink})`;
+        ctx.beginPath(); ctx.ellipse(sx, sy, h.r, h.r * 0.62, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = `rgba(255,70,50,${0.25 + 0.2 * k})`;
+        ctx.beginPath(); ctx.ellipse(sx, sy, h.r * k, h.r * 0.62 * k, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = `rgba(255,90,80,${0.6 + 0.4 * blink})`; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.ellipse(sx, sy, h.r, h.r * 0.62, 0, 0, TAU); ctx.stroke();
+      } else if (h.k === 'shock') {
+        if (h.t < h.delay) { // where the ring will stop
+          ctx.setLineDash([10, 8]); ctx.strokeStyle = `rgba(255,120,60,${0.35 + 0.3 * Math.sin(clock * 16)})`; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(sx, sy, h.maxR, h.maxR * 0.62, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+        } else {
+          const a = 1 - h.R / h.maxR * 0.6;
+          ctx.strokeStyle = `rgba(255,150,70,${a})`; ctx.lineWidth = h.wid;
+          ctx.beginPath(); ctx.ellipse(sx, sy, h.R, h.R * 0.62, 0, 0, TAU); ctx.stroke();
+          ctx.strokeStyle = `rgba(255,240,200,${a})`; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.ellipse(sx, sy, h.R, h.R * 0.62, 0, 0, TAU); ctx.stroke();
+        }
+      }
+    }
+    for (const h of hazards) if (h.k === 'shot') ctx.drawImage(shotSpr, h.x - camL - 14, h.y - camT - 14, 28, 28);
+  }
+  function drawWarnings() {
+    if (state !== 'playing' && state !== 'paused') return;
+    for (const w of evWarn) {
+      const p = 0.55 + 0.45 * Math.sin(clock * 18);
+      if (w.ring) { // the whole screen edge pulses
+        ctx.strokeStyle = `rgba(255,70,90,${0.5 * p})`; ctx.lineWidth = 14; ctx.strokeRect(7, 7, W - 14, H - 14);
+        continue;
+      }
+      const c = Math.cos(w.a), s = Math.sin(w.a);
+      const k = Math.min((W / 2 - 46) / Math.abs(c || 1e-6), (H / 2 - 46) / Math.abs(s || 1e-6));
+      const x = W / 2 + c * k, y = H / 2 + s * k, sc = 1 + 0.12 * p;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(w.a + Math.PI); ctx.scale(sc, sc); // points inward: "they come from here"
+      ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(-14, -26); ctx.lineTo(-4, 0); ctx.lineTo(-14, 26); ctx.closePath();
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.stroke();
+      ctx.fillStyle = `rgba(255,60,80,${0.75 + 0.25 * p})`; ctx.fill();
+      ctx.restore();
+    }
+    if (evLabelT > 0) {
+      const a = Math.min(1, evLabelT * 2);
+      ctx.textAlign = 'center'; ctx.font = `900 22px ${FONT}`;
+      ctx.lineWidth = 5; ctx.strokeStyle = `rgba(20,10,20,${0.7 * a})`; ctx.strokeText(evLabel, W / 2, Math.max(150, H * 0.24));
+      ctx.fillStyle = `rgba(255,110,120,${a})`; ctx.fillText(evLabel, W / 2, Math.max(150, H * 0.24));
+      ctx.textAlign = 'left';
+    }
+  }
   function drawEffects() {
+    drawHazards();
     // boss telegraph and aura (on the ground, additive)
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -3956,6 +4234,7 @@
       dg.addColorStop(0, 'rgba(255,30,70,0)'); dg.addColorStop(1, `rgba(255,30,70,${da})`);
       ctx.fillStyle = dg; ctx.fillRect(0, 0, W, H);
     }
+    drawWarnings();
     drawHud();
     drawStick();
     ctx.font = `10px ${FONT}`; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText('build ' + BUILD, 8, H - 8);
@@ -4021,6 +4300,7 @@
     timing: () => { const t0 = performance.now(); for (let i = 0; i < 60; i++) update(1 / 60); const t1 = performance.now(); for (let i = 0; i < 60; i++) render(); const t2 = performance.now(); const parts = {}; for (const [n, f] of [['ground', drawGround], ['world', drawWorld], ['effects', drawEffects], ['ambient', drawAmbient], ['hud', drawHud]]) { const a = performance.now(); for (let i = 0; i < 60; i++) f(); parts[n] = +((performance.now() - a) / 60).toFixed(2); } return { updateMs: +((t1 - t0) / 60).toFixed(2), renderMs: +((t2 - t1) / 60).toFixed(2), parts }; },
     sim: (o = {}) => { // headless bot for balance testing
       resetGame();
+      for (const k in hzHits) hzHits[k] = 0;
       if (o.up) for (const k in o.up) up[k] = o.up[k];
       if (o.aw) for (const k of o.aw) aw[k] = true;
       recalc(); hp = S.maxHp;
@@ -4040,6 +4320,11 @@
           if (d2 < nd) { nd = d2; near = e; }
           if (d2 < (o.flee || 120) ** 2) { const w = 1 / (d2 + 300); vx += dx * w; vy += dy * w; }
         }
+        if (!o.noDodge) for (const h of hazards) {
+          if (h.k === 'shot') { const dx = player.x - h.x, dy = player.y - 18 - h.y, d2 = dx * dx + dy * dy; if (d2 < 110 * 110 && (h.vx * dx + h.vy * dy) > 0) { const w = 3 / (d2 + 200); vx += -h.vy * Math.sign(h.vx * dy - h.vy * dx) * w * 0.02; vy += h.vx * Math.sign(h.vx * dy - h.vy * dx) * w * 0.02; } }
+          else if (h.k === 'mark') { const dx = player.x - h.x, dy = player.y - h.y, d2 = dx * dx + dy * dy; if (d2 < (h.r + 40) ** 2) { const w = 4 / (d2 + 100); vx += dx * w; vy += dy * w; } }
+          else if (h.k === 'shock') { const dx = player.x - h.x, dy = player.y - h.y, d2 = dx * dx + dy * dy; if (d2 < (h.maxR + 40) ** 2) { const w = 2 / (d2 + 100); vx += dx * w; vy += dy * w; } }
+        }
         const flee = Math.hypot(vx, vy) > 1e-4;
         if (!flee) {
           let bg = null, bd = 380 * 380;
@@ -4053,11 +4338,12 @@
         const h0 = hp;
         update(dt); steps++;
         if (wave !== lastW) { wtimes.push(+time.toFixed(1)); lastW = wave; }
+        if (o.trace && steps % 300 === 0) o.trace.push([Math.round(time), wave, waveSpawned + '/' + waveTotal, enemies.length, enemies.filter(e => e.t.shooter).length, enemies.filter(e => e.dir).length, evPending.length, hazards.length]);
         if (hp < h0 - 1) hits++;
         minHp = Math.min(minHp, hp);
       }
       keys.clear();
-      return { wtimes: wtimes.join(','), dead: state === 'dead', wave, time: Math.round(time), level, kills, hits, minHp: Math.round(minHp), up: JSON.stringify(up), aw: Object.keys(aw).filter(k => aw[k]).join(',') };
+      return { hz: JSON.stringify(hzHits), wtimes: wtimes.join(','), dead: state === 'dead', wave, time: Math.round(time), level, kills, hits, minHp: Math.round(minHp), up: JSON.stringify(up), aw: Object.keys(aw).filter(k => aw[k]).join(',') };
     },
     iconSheet: (x, c) => { UPGRADES.forEach((u, i) => { const px = 50 + (i % 6) * 100, py = 50 + Math.floor(i / 6) * 100; hexPath(x, px, py, 38); x.fillStyle = '#0a1220'; x.fill(); x.strokeStyle = u.color; x.lineWidth = 2; x.stroke(); drawSkillIcon(x, u.id, px, py, 24, u.color); }); return c.toDataURL('image/png'); },
     heroSheet: (x, c) => { for (let i = 0; i < 4; i++) x.drawImage(playerFrames[i], 10 + i * 220, 10, PW * 3.4, PH * 3.4); return c.toDataURL('image/png'); },
@@ -4072,6 +4358,13 @@
     laserTg: () => lasers.map(l => enemies.indexOf(l.tg)),
     get enemyCount() { return enemies.length; },
     get state() { return state; },
+    pattern: k => startPattern(k, 30),
+    bossCast: k => { const b = enemies.find(e => e.boss); if (b) bossCast(b, k); },
+    shooter: () => { const t = shooterType(); addEnemy(t, player.x + 260, player.y); },
+    bossNear: () => { const b = enemies.find(e => e.boss); if (b) { b.x = player.x + 230; b.y = player.y - 140; b.ph = 'walk'; b.pt = 0; } },
+    noLevel: () => { pending = 0; pendingAwaken = 0; if (state === 'levelup') state = 'playing'; },
+    get hazards() { return hazards.length; },
+    setWave: n => startWave(n),
   };
 
   // =====================================================================
