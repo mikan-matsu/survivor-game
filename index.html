@@ -3,10 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>WIZARD SURVIVAL</title>
-<meta name="description" content="とんがり帽子の魔法使いと、かわいい敵たち。ブラウザで遊べる、スマホ向けのサバイバーゲーム(5ステージ)。">
+<title>WIZARD SURVIVAL | ブラウザで遊べる無料サバイバーゲーム(スマホ・PC)</title>
+<meta name="description" content="とんがり帽子の魔法使いになって、押し寄せるかわいい敵から生き残る。インストール不要・登録不要、ブラウザですぐ遊べる無料のサバイバー系ゲーム。スマホは指1本、PCはキーボードで遊べます。全5ステージ。">
+<link rel="canonical" href="https://survivor.drift-craft.com/">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"VideoGame","name":"WIZARD SURVIVAL","url":"https://survivor.drift-craft.com/","image":"https://survivor.drift-craft.com/og.png","description":"ブラウザで遊べる無料のサバイバー系ゲーム。魔法使いを動かして、自動で撃つ魔法と強化で敵の群れから生き残る。全5ステージ。","genre":["サバイバー","アクション","ローグライト"],"gamePlatform":["Web browser","スマートフォン","PC"],"applicationCategory":"Game","operatingSystem":"Any","inLanguage":"ja","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"},"author":{"@type":"Organization","name":"DriftCraft","url":"https://drift-craft.com/"}}
+</script>
 <meta property="og:type" content="website">
-<meta property="og:title" content="WIZARD SURVIVAL">
+<meta property="og:title" content="WIZARD SURVIVAL | ブラウザで遊べる無料サバイバーゲーム">
 <meta property="og:description" content="とんがり帽子の魔法使いと、かわいい敵たち。ブラウザで遊べるサバイバーゲーム(5ステージ)">
 <meta property="og:image" content="https://survivor.drift-craft.com/og.png">
 <meta property="og:url" content="https://survivor.drift-craft.com/">
@@ -33,16 +37,92 @@
     width: 100%;
     height: 100%;
   }
+  /* title screen: real HTML text so players (and search engines) see what the game is */
+  #title {
+    position: fixed; inset: 0; z-index: 6;
+    display: flex; align-items: center; justify-content: center;
+    padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    background: rgba(8, 12, 24, 0.62);
+    overflow-y: auto; touch-action: pan-y;
+    -webkit-user-select: text; user-select: text;
+    font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif;
+    color: #dbe8f5;
+  }
+  #title[hidden] { display: none; }
+  #title .card {
+    width: 100%; max-width: 440px; margin: auto;
+    background: rgba(10, 22, 30, 0.92);
+    border: 2px solid #8ff5e2; border-radius: 14px;
+    padding: 22px 20px 18px; box-sizing: border-box; text-align: center;
+  }
+  #title h1 {
+    margin: 0; font-size: clamp(26px, 8vw, 36px); font-weight: 900; letter-spacing: 0.12em;
+    color: #8ff5e2; text-shadow: 0 0 16px #3adcc0; line-height: 1.15;
+  }
+  #title .lead { margin: 10px 0 14px; font-size: 15px; line-height: 1.6; word-break: auto-phrase; }
+  #title li { word-break: auto-phrase; }
+  #title .play {
+    display: block; width: 100%; min-height: 52px; margin: 0 0 16px;
+    border: 2px solid #ffcf6b; border-radius: 12px; background: #ff9f2e; color: #2a1600;
+    font: inherit; font-size: 20px; font-weight: 900; letter-spacing: 0.2em;
+    cursor: pointer; touch-action: manipulation;
+  }
+  #title .play:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  #title h2 { margin: 0 0 6px; font-size: 14px; color: #8ff5e2; letter-spacing: 0.08em; }
+  #title ul { margin: 0 0 12px; padding: 0; list-style: none; font-size: 13.5px; line-height: 1.65; text-align: left; }
+  #title li { padding-left: 1.1em; text-indent: -1.1em; }
+  #title li::before { content: '・'; }
+  #title .nw { white-space: nowrap; }
+  #title .foot { margin: 6px 0 0; font-size: 12px; color: #9fb8d0; }
+  #title .foot a { color: #8fc8ff; text-decoration: underline; }
+  @media (max-width: 360px), (max-height: 600px) and (orientation: portrait) {
+    #title .card { padding: 16px 14px 12px; }
+    #title h1 { font-size: 26px; }
+    #title .lead { font-size: 14px; margin: 8px 0 10px; line-height: 1.55; }
+    #title .play { min-height: 48px; margin-bottom: 12px; }
+    #title ul { font-size: 13px; line-height: 1.55; margin-bottom: 8px; }
+  }
+  @media (max-height: 480px) and (orientation: landscape) {
+    #title .card { max-width: 640px; padding: 14px 18px 12px; }
+    #title .lead { margin: 6px 0 10px; }
+    #title .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
+<section id="title" aria-labelledby="title-h">
+  <div class="card">
+    <h1 id="title-h">WIZARD SURVIVAL</h1>
+    <p class="lead">とんがり帽子の魔法使いになって、<wbr>押し寄せる敵の群れから<wbr>生き残ろう。<wbr>ブラウザですぐ遊べる、<wbr>無料のサバイバーゲームです。</p>
+    <button type="button" class="play" id="play">あそぶ</button>
+    <div class="cols">
+      <div>
+        <h2>遊び方</h2>
+        <ul>
+          <li>動くだけで、魔法は自動で撃ちます</li>
+          <li>レベルが上がったら、強化をひとつ選ぶ</li>
+          <li>ボスを倒すとステージクリア<span class="nw">(全5ステージ)</span></li>
+        </ul>
+      </div>
+      <div>
+        <h2>操作</h2>
+        <ul>
+          <li>スマホ: 画面を指でなぞって移動</li>
+          <li>PC: WASD・矢印キーで移動、Pで一時停止、M<span class="nw">で音のオン・オフ</span></li>
+        </ul>
+      </div>
+    </div>
+    <p class="foot">無料・登録不要・インストール不要 / 作: <a href="https://drift-craft.com/works.html">DriftCraft</a></p>
+  </div>
+</section>
 <script>
 (() => {
   'use strict';
 
   const TAU = Math.PI * 2;
-  const BUILD = '48-pause';
+  const BUILD = '49-title';
   const FONT = "system-ui, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif";
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -1961,7 +2041,7 @@
     b.addEventListener('click', () => { AUD.init(); AUD.toggle(); upd(); b.blur(); });
     document.body.appendChild(b);
     window.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'm') { AUD.init(); AUD.toggle(); upd(); } });
-    const unlock = () => { AUD.init(); AUD.music(true); };
+    const unlock = () => { AUD.init(); if (state !== 'title') AUD.music(true); };
     for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, unlock, { once: false, passive: true });
   })();
 
@@ -2020,7 +2100,7 @@
   // Game state
   // =====================================================================
   const params = new URLSearchParams(location.search);
-  let state = 'playing'; // 'playing' | 'levelup'
+  let state = params.has('w') || params.has('t') ? 'playing' : 'title'; // 'title' | 'playing' | 'levelup' | 'paused' | 'dead' | 'shop'
   let time = Number(params.get('t')) || 0; // game time (pauses during level-up)
   let clock = 0;                           // real time
   const player = { x: 0, y: 0, speed: 220, face: 1, walk: 0, moving: false };
@@ -2819,7 +2899,7 @@
 
   function update(dt) {
     clock += dt;
-    if (state === 'paused') return;
+    if (state === 'paused' || state === 'title') return;
     if (state === 'dead' || state === 'shop') { deadT += dt; updateFx(dt); return; }
     if (state === 'levelup') {
       levelupDelay = Math.max(0, levelupDelay - dt);
@@ -3897,6 +3977,22 @@
   }
   buildStage(META.stage);
   startWave(Number(params.get('w')) || 1);
+
+  // title screen (HTML overlay); the game waits behind it until "あそぶ"
+  {
+    const el = document.getElementById('title'), btn = document.getElementById('play');
+    const begin = () => {
+      if (state !== 'title') return;
+      el.hidden = true; pauseBtnEl.style.display = '';
+      state = 'playing'; last = performance.now();
+      AUD.init(); AUD.music(true); waveBannerT = 1.2; sfx('wave'); canvas.focus && canvas.focus();
+    };
+    if (state === 'title') { waveBannerT = 0; pauseBtnEl.style.display = 'none'; btn.focus({ preventScroll: true }); }
+    else el.hidden = true;
+    btn.addEventListener('click', begin);
+    el.addEventListener('pointerdown', e => e.stopPropagation());
+    window.addEventListener('keydown', e => { if (state === 'title' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); begin(); } });
+  }
 
   // debug hooks for testing
   window.__dbg = {
