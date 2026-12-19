@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://survivor.drift-craft.com/sitemap.xml
