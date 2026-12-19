@@ -122,7 +122,7 @@
   'use strict';
 
   const TAU = Math.PI * 2;
-  const BUILD = '50-patterns';
+  const BUILD = '51-ramp';
   const FONT = "system-ui, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif";
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -2121,7 +2121,7 @@
   let bossCount = 0, bannerT = 0, auraTimer = 0, volley = 0;
   let wave = 1, wavePhase = 'spawn', waveTotal = 0, waveSpawned = 0, interTimer = 0;
   let waveBannerT = 0, waveBannerText = '', waveBannerSub = '';
-  let spawnTimer = 0;
+  let spawnTimer = 0, waveAge = 0;
   let kills = 0;
 
   // ---- progression ----
@@ -2282,12 +2282,12 @@
     wave = n; wavePhase = 'spawn';
     const boss = n % 5 === 0;
     waveTotal = Math.min(120, boss ? 8 + n * 3 : 12 + n * 5);
-    waveSpawned = 0; spawnTimer = 0.1; evTimer = 3.5 + Math.random() * 2;
+    waveSpawned = 0; spawnTimer = 0.6; evTimer = 6 + Math.random() * 2; waveAge = 0;
     waveBannerT = 1.2; waveBannerText = 'WAVE ' + n;
     sfx(boss ? 'boss' : 'wave');
     AUD.tempo(boss ? 150 : 132);
     waveBannerSub = (n === 1 ? `STAGE ${curStage + 1}　${ST.name}　` : '') + (boss ? 'ボスウェーブ' : `敵 ${waveTotal}体`);
-    for (let i = 0, k = Math.min(6, Math.floor(waveTotal / 3)); i < k; i++) { if (spawnEnemy(false)) waveSpawned++; }
+    for (let i = 0, k = wave >= 4 ? 3 : 2; i < k; i++) { if (spawnEnemy(false)) waveSpawned++; } // a gentle start; the flow builds up over the first seconds
     if (boss) spawnBoss();
   }
   function endWave() { // no clear screen: heal a little, sweep up the gems, and go straight on
@@ -2297,9 +2297,10 @@
   }
   function updateWave(dt) {
     if (wavePhase === 'spawn') {
-      spawnTimer -= dt;
-      const interval = Math.max(0.2, 0.75 - wave * 0.04);
-      const batch = 1 + (wave >= 4 ? 1 : 0) + (wave >= 8 ? 1 : 0);
+      spawnTimer -= dt; waveAge += dt;
+      const ramp = Math.max(0, 1 - waveAge / 4);           // 1 at the wave start -> 0 after 4 s
+      const interval = Math.max(0.2, 0.75 - wave * 0.04) * (1 + 1.5 * ramp);
+      const batch = waveAge < 3 ? 1 : 1 + (wave >= 4 ? 1 : 0) + (wave >= 8 ? 1 : 0);
       while (spawnTimer <= 0 && waveSpawned < waveTotal) {
         let n = 0;
         for (let b = 0; b < batch && waveSpawned < waveTotal; b++) { if (spawnEnemy(false)) { waveSpawned++; n++; } else break; }
