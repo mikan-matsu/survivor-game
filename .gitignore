@@ -1,0 +1,5 @@
+# Stitch source pictures: large, kept only on this machine. tools/*.py rebuild art/ from them.
+docs/design/stitch/
+
+__pycache__/
+.DS_Store
