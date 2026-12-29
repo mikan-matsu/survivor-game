@@ -139,7 +139,7 @@
   'use strict';
 
   const TAU = Math.PI * 2;
-  const BUILD = '56-sticker-ui';
+  const BUILD = '57-hop-freeze-fix';
   const FONT = "system-ui, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif";
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -2593,7 +2593,7 @@
     hop(e, t, d, mx, my, spd, dt) {
       e.st = (e.st === undefined ? Math.random() * 1.2 : e.st) + dt;
       if (e.st > 1.25) { e.st = 0; e.hz = 0; }
-      if (e.st < 0.65) { e.hz = 0; e.hx = mx; e.hy = my; return [mx, my, 0]; }
+      if (e.st < 0.65 || e.hx === undefined) { e.hz = 0; e.hx = mx; e.hy = my; return [mx, my, 0]; } // may spawn mid-leap: aim first
       const k = (e.st - 0.65) / 0.6; e.hz = Math.sin(k * Math.PI) * 26;
       return [e.hx, e.hy, spd * 2.6];
     },
@@ -4402,7 +4402,7 @@
   // =====================================================================
   let last = performance.now();
   function frame(now) {
-    const dt = Math.min((now - last) / 1000, 0.05);
+    const dt = Math.max(0, Math.min((now - last) / 1000, 0.05)); // a slow start can hand over a frame time older than `last`
     last = now;
     if (!window.__manual) { update(dt); render(); }
     requestAnimationFrame(frame);
