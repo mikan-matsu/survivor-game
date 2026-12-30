@@ -36,10 +36,13 @@ def grid(items, size, cols, name, pad=4):
     save(f, name)
 P, A, B, I1, I2, I3, I4 = 'ui-pickups', 'ui-effects-a', 'ui-effects-b', 'ui-icons-1', 'ui-icons-2', 'ui-icons-3', 'ui-icons-4'
 comet = lambda i: turn(cell(A, i, 1), 136)          # drawn flying down-left: turned so that it flies to the right
+# skill cards: every picture shows the thing that gets stronger (the comet = the hero's magic bolt); the seals alone serve the tiny HUD discs
+SA, SB, SC = 'ui-skills-a', 'ui-skills-b', 'ui-skills-c'
+seal = lambda i: part(SA, (i * 344 + 170, 560, i * 344 + 344, 768))
 CELLS = [cell(P, i) for i in range(8)] + [comet(0), comet(1), comet(2), turn(cell(A, 3, 1), -45), cell(B, 0, 1), cell(B, 3, 1), cell(I3, 1), cell(I3, 2),
-  part(I4, (60, 100, 390, 384)), part(I4, (400, 100, 760, 384)), cell(I3, 5), cell(I3, 6), cell(I3, 7), None, None, None,
-  cell(I1, 0), cell(A, 0, 1), cell(I1, 2), cell(I1, 3), cell(I1, 4), part(I4, (680, 384, 1000, 768)), cell(I1, 6), cell(I2, 0),
-  cell(I2, 1), cell(I2, 2), cell(I2, 4), cell(I2, 5), cell(I2, 6), cell(I2, 7), cell(I3, 0)]
+  part(I4, (60, 100, 390, 384)), part(I4, (400, 100, 760, 384)), cell(I3, 5), cell(I3, 6), cell(I3, 7), seal(0), seal(1), seal(2),
+  cell(SB, 0), cell(A, 0, 1), cell(SB, 2), cell(SA, 5), cell(SA, 0), cell(SC, 0, 1), cell(SB, 1), cell(SA, 7),
+  turn(cell(A, 3, 1), -5), cell(SC, 3, 1), cell(SC, 1, 1), cell(SC, 2, 1), cell(SA, 4), cell(SA, 6), cell(SB, 3), seal(3)]
 grid(CELLS, 128, 8, 'ui'); grid([cell(B, 1, 1), cell(B, 2, 1)], 256, 2, 'fx')
 for n, box in {'panel': (0, 0, 450, 384), 'card': (450, 0, 920, 384), 'btn-orange': (920, 0, 1376, 384), 'btn-teal': (0, 384, 460, 768), 'btn-purple': (460, 384, 920, 768), 'badge': (920, 384, 1376, 768)}.items():
     save(straight(part('ui-frames', box)), 'ui-' + n, 92)
