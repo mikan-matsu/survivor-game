@@ -139,7 +139,7 @@
   'use strict';
 
   const TAU = Math.PI * 2;
-  const BUILD = '64-streets';
+  const BUILD = '65-first-minute';
   const FONT = "system-ui, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic', sans-serif";
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -1547,7 +1547,7 @@
     const alive = {};
     for (const e of enemies) alive[e.t.name] = (alive[e.t.name] || 0) + 1;
     if (solo) return (alive[cast[0].name] || 0) < room ? cast[0] : null;
-    if (enemies.filter(e => !e.boss && !e.mid).length >= room) return null;
+    if (enemies.filter(e => !e.boss && !e.mid).length >= room * (wave === 1 ? 2 : 1)) return null;
     const ok = cast.filter(t => mood !== 'mob' || (alive[t.name] || 0) < (t.role === 'swarm' ? 20 : t.cap || 99));
     let r = Math.random() * ok.reduce((a, t) => a + t.weight, 0);
     for (const t of ok) { r -= t.weight; if (r <= 0) return t; }
@@ -1559,7 +1559,7 @@
     if (enemies.length >= MAX_ENEMIES) return false;
     const thin = mood === 'few' || mood === 'some', ang = thin ? squadAng + (Math.random() - 0.5) * 0.5 : Math.random() * TAU, t = pickType();
     if (!t) return false;
-    const [x, y] = near ? [player.x + Math.cos(ang) * 170, player.y + Math.sin(ang) * 170] : outPos(ang, 70);
+    const [x, y] = near ? [player.x + Math.cos(ang) * 170, player.y + Math.sin(ang) * 170] : outPos(ang, wave === 1 ? 20 : 70);
     if (t.group && thin) { for (let i = 0; i < 4; i++) addEnemy(t, x + (i % 2) * 34, y + (i >> 1) * 34); return true; }
     if (t.group) { // a crowd follows one big leader
       const n = t.group + Math.min(5, wave >> 1);
@@ -1590,16 +1590,19 @@
     for (const g of gems) g.mag = true;
     startWave(wave + 1);
   }
-  let lastSpawnAge = 0;
+  let lastSpawnAge = 0, firstSide = 0;
   function updateWave(dt) {
     if (winPending) return;
     if (wavePhase === 'spawn') {
       spawnTimer -= dt; waveAge += dt;
       if (mood === 'few' || mood === 'some') { // one handful from one side; the next one waits until most of it is gone
         if (spawnTimer <= 0 && waveSpawned < waveTotal && enemies.filter(e => !e.boss && !e.mid).length <= (spawnTimer < -2.5 ? room * 1.5 : room / 2)) { // or comes anyway after a while, so nobody has to hunt the last one
-          squadAng = Math.random() * TAU;
+          // a new player meets somebody at once: the first two handfuls come over the near edges of the screen, one from each side, or from ahead of a hero who walks (nobody could catch up from behind)
+          const first = wave === 1 && waveSpawned < room * 2, go = getInput();
+          if (first && !waveSpawned) firstSide = (W < H ? 0 : Math.PI / 2) + (Math.random() < 0.5 ? 0 : Math.PI);
+          squadAng = !first ? Math.random() * TAU : go.x || go.y ? Math.atan2(go.y, go.x) : firstSide + (waveSpawned ? Math.PI : 0);
           for (let b = 0; b < room && waveSpawned < waveTotal && spawnEnemy(false); b++) waveSpawned++;
-          spawnTimer = 1;
+          spawnTimer = first ? -1.5 : 1;
         }
       } else {
         const ramp = Math.max(0, 1 - waveAge / 5);         // 1 at the wave start -> 0 after 5 s
